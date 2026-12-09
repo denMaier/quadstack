@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.4](https://github.com/denMaier/quadstack/compare/v0.7.3...v0.7.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the npm group in /web with 4 updates ([#30](https://github.com/denMaier/quadstack/issues/30)) ([de87ae0](https://github.com/denMaier/quadstack/commit/de87ae09d5873033e0f5f2d532c5af6e7b521cf0))
+* **deps:** bump the go group with 4 updates ([#29](https://github.com/denMaier/quadstack/issues/29)) ([2f7b22f](https://github.com/denMaier/quadstack/commit/2f7b22f3c9b4d752edad0edf60710c15711f43b2))
+
 ## [0.7.3](https://github.com/denMaier/quadstack/compare/v0.7.2...v0.7.3) (2026-12-03)
 
 
