@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.5](https://github.com/denMaier/quadstack/compare/v0.7.4...v0.7.5) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** require Go 1.27.5 ([#32](https://github.com/denMaier/quadstack/issues/32)) ([7609c20](https://github.com/denMaier/quadstack/commit/7609c20c94a170141d01abd44df2b4e02c18c793))
+
 ## [0.7.4](https://github.com/denMaier/quadstack/compare/v0.7.3...v0.7.4) (2026-12-09)
 
 
