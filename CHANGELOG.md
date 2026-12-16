@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.6](https://github.com/denMaier/quadstack/compare/v0.7.5...v0.7.6) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deps:** bump github.com/modelcontextprotocol/go-sdk ([39a73d1](https://github.com/denMaier/quadstack/commit/39a73d12b07293ff5090228ef47dcb77b4a7ab31))
+* **deps:** bump github.com/modelcontextprotocol/go-sdk from 1.9.0 to 1.9.1 in the go group ([#34](https://github.com/denMaier/quadstack/issues/34)) ([39a73d1](https://github.com/denMaier/quadstack/commit/39a73d12b07293ff5090228ef47dcb77b4a7ab31))
+* **deps:** bump the npm group in /web with 4 updates ([#36](https://github.com/denMaier/quadstack/issues/36)) ([5d883d6](https://github.com/denMaier/quadstack/commit/5d883d622a8025ea21028bb4ae8c8a6fa3f86a69))
+
 ## [0.7.5](https://github.com/denMaier/quadstack/compare/v0.7.4...v0.7.5) (2026-12-14)
 
 
