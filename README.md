@@ -36,7 +36,7 @@ Quadstack runs as a user service of the account that owns the Quadlets, with no 
 - Linux with systemd and Podman 4.4 or newer. Podman 5 is recommended.
 - A user account that owns the Quadlets, with lingering enabled (`loginctl enable-linger <user>`).
 - That user's `podman.socket`, enabled by the installer or manually with `systemctl --user enable --now podman.socket`.
-- An OIDC client whose redirect URI is `https://<your host>/auth/callback`.
+- An OIDC client whose redirect URI is `https://<your host>/auth/callback`. If your provider supports [back-channel logout](https://openid.net/specs/openid-connect-backchannel-1_0.html), set the client's back-channel logout URL to `https://<your host>/auth/backchannel-logout`: signing out at the provider or in another app then signs you out of Quadstack at once. Give each Quadstack its own client, because a client has only one such URL.
 - A reverse proxy with TLS in front of Quadstack.
 
 ## Containers behind a VPN container

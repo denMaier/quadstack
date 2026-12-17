@@ -36,7 +36,7 @@ Stack auto-update participation is On, Off or Mixed according to deployed contai
 
 ## Sign-in
 
-OpenID Connect with PKCE, state and nonce, in `auth.go`. After the callback the claims are checked against `QUADSTACK_ALLOWED_USERS` and `QUADSTACK_ALLOWED_GROUPS`, and the session is a cookie signed with HMAC-SHA256 with a key in the state directory. It lasts 12 hours. Changing requests also need the header `X-Quadstack: 1`; websockets only accept the public URL as origin.
+OpenID Connect with PKCE, state and nonce, in `auth.go`. After the callback the claims are checked against `QUADSTACK_ALLOWED_USERS` and `QUADSTACK_ALLOWED_GROUPS`, and the session is a cookie signed with HMAC-SHA256 with a key in the state directory. It lasts 12 hours, unless the provider ends it sooner through back-channel logout: the provider posts a signed logout token to `/auth/backchannel-logout`, and Quadstack keeps the ended provider session (`sid`), or for a token without one the subject and time, in `ended-sessions.json` in the state directory until no cookie of it can be left. If that file cannot be read, every session counts as ended. Changing requests also need the header `X-Quadstack: 1`; websockets only accept the public URL as origin.
 
 ## AI access (MCP)
 
