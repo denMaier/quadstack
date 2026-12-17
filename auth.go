@@ -35,6 +35,9 @@ type Authenticator struct {
 
 	mu       sync.Mutex
 	provider *oidc.Provider
+
+	endedOnce sync.Once
+	ended     *endedSessions // provider sessions ended by back-channel logout
 }
 
 func (a *Authenticator) getProvider() (*oidc.Provider, error) {
@@ -105,6 +108,8 @@ type sessionData struct {
 	Name    string `json:"name"`
 	Expires int64  `json:"exp"`
 	IDToken string `json:"idt,omitempty"` // kept for RP-initiated logout
+	SID     string `json:"sid,omitempty"` // the provider session, ended by back-channel logout
+	Issued  int64  `json:"iat,omitempty"` // Unix milliseconds
 }
 
 type flowData struct {
@@ -142,6 +147,9 @@ func (a *Authenticator) Session(r *http.Request) (sessionData, bool) {
 		return sessionData{}, false
 	}
 	if time.Now().Unix() > sess.Expires {
+		return sessionData{}, false
+	}
+	if a.endedSessions().ended(sess.SID, sess.Sub, sess.Issued) {
 		return sessionData{}, false
 	}
 	return sess, true
@@ -184,6 +192,7 @@ type claims struct {
 	EmailVerified     bool   `json:"email_verified"`
 	PreferredUsername string `json:"preferred_username"`
 	Name              string `json:"name"`
+	SID               string `json:"sid"`
 	Groups            []string
 }
 
@@ -282,7 +291,8 @@ func (a *Authenticator) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	if r := []rune(name); len(r) > 80 {
 		name = string(r[:80])
 	}
-	sess := sessionData{Sub: cl.Sub, Name: name, Expires: time.Now().Add(sessionTTL).Unix(), IDToken: rawID}
+	now := time.Now()
+	sess := sessionData{Sub: cl.Sub, Name: name, Expires: now.Add(sessionTTL).Unix(), IDToken: rawID, SID: cl.SID, Issued: now.UnixMilli()}
 	token, err := sign(a.cfg.SessionSecret, sess)
 	// Browsers silently drop cookies over 4 KB, which would make sign-in loop. The ID token
 	// (large with many groups) only serves as a logout hint, so it goes first.

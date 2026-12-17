@@ -34,6 +34,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /auth/login", s.auth.HandleLogin)
 	mux.HandleFunc("GET /auth/callback", s.auth.HandleCallback)
 	mux.HandleFunc("GET /auth/logout", s.auth.HandleLogout)
+	mux.HandleFunc("POST /auth/backchannel-logout", s.auth.HandleBackchannelLogout)
 
 	api := map[string]http.HandlerFunc{
 		"GET /api/me":                   s.me,
