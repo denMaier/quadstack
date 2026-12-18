@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { api } from './api'
+  import { api, type SecretCandidates } from './api'
   import { catalog, loadSecrets } from './catalog.svelte'
 
   // Rewrites a .container file so values come from Podman secrets. Secrets are created
@@ -21,25 +21,11 @@
   let dialog: HTMLDialogElement
   let error = $state('')
   let busy = $state(false)
-  // A snapshot of the file when the dialog opened
-  const stem = untrack(() => path).split('/').pop()!.replace(/\.\w+$/, '')
-  const lines = untrack(() => content).split('\n')
-
-  // Environment=KEY=value lines with a single assignment
-  const envs = lines
-    .map((text, i) => {
-      const m = text.match(/^\s*Environment=\s*"?([A-Za-z_][A-Za-z0-9_]*)=(.*?)"?\s*$/)
-      return m && !m[2].includes(' ') ? { i, key: m[1], value: m[2] } : null
-    })
-    .filter((x) => x !== null)
-
-  // Volume=source:target[:options] bind mounts, candidates for file secrets
-  const binds = lines
-    .map((text, i) => {
-      const m = text.match(/^\s*Volume=\s*((?:\/|%h)[^:]*):([^:]+)(?::(.*))?$/)
-      return m ? { i, source: m[1], target: m[2], options: m[3] ?? '' } : null
-    })
-    .filter((x) => x !== null)
+  // A snapshot of the file when the dialog opened; the server finds the candidates and
+  // rewrites the lines (quadlet.go), the same as for the terminal UI
+  const snapshot = untrack(() => content)
+  let envs = $state<SecretCandidates['envs']>([])
+  let binds = $state<SecretCandidates['binds']>([])
 
   let name = $state<Record<string, string>>({})
   let existing = $state('')
@@ -49,24 +35,11 @@
   onMount(() => {
     loadSecrets()
     dialog.showModal()
+    api
+      .secretCandidates(untrack(() => path), snapshot)
+      .then((c) => ((envs = c.envs), (binds = c.binds)))
+      .catch((e) => (error = e.message))
   })
-
-  const secretName = (s: string) =>
-    s.toLowerCase().replace(/[^a-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '')
-
-  function mask(v: string) {
-    return v.length <= 4 ? '••••' : v.slice(0, 2) + '•'.repeat(Math.min(8, v.length - 2))
-  }
-
-  // Inserts a line at the end of the [Container] section
-  function insert(ls: string[], line: string) {
-    const start = ls.findIndex((l) => /^\s*\[Container\]/.test(l))
-    if (start < 0) return [...ls, '', '[Container]', line]
-    let end = start + 1
-    while (end < ls.length && !/^\s*\[/.test(ls[end])) end++
-    while (end > start + 1 && ls[end - 1].trim() === '') end--
-    return [...ls.slice(0, end), line, ...ls.slice(end)]
-  }
 
   async function exists(n: string) {
     await loadSecrets()
@@ -87,31 +60,28 @@
 
   const moveEnv = (e: (typeof envs)[number]) =>
     run(async () => {
-      const n = name['e' + e.i] || secretName(`${stem}-${e.key}`)
+      const n = name['e' + e.line] || e.suggested
       if ((await exists(n)) && !confirm(`Replace the value of the existing secret "${n}"?`)) return
+      const { content: next } = await api.secretRef(snapshot, e.line, n, 'env', e.key)
       await api.setSecret({ name: n, value: e.value, replace: true })
-      const ls = [...lines]
-      ls[e.i] = `Secret=${n},type=env,target=${e.key}`
-      onapply(ls.join('\n'), `Created secret "${n}" and replaced Environment=${e.key}. Save to apply.`, true)
+      onapply(next, `Created secret "${n}" and replaced Environment=${e.key}. Save to apply.`, true)
     })
 
   const moveFile = (b: (typeof binds)[number]) =>
     run(async () => {
-      const n = name['b' + b.i] || secretName(`${stem}-${b.source.split('/').pop()}`)
+      const n = name['b' + b.line] || b.suggested
       if ((await exists(n)) && !confirm(`Replace the value of the existing secret "${n}"?`)) return
+      const { content: next } = await api.secretRef(snapshot, b.line, n, 'mount', b.target)
       await api.setSecret({ name: n, fromFile: b.source, replace: true })
-      const ls = [...lines]
-      ls[b.i] = `Secret=${n},type=mount,target=${b.target}`
-      onapply(ls.join('\n'), `Created secret "${n}" from ${b.source}. It is mounted read-only at ${b.target}; add uid=, gid= or mode= if the app needs them. Save to apply.`)
+      onapply(next, `Created secret "${n}" from ${b.source}. It is mounted read-only at ${b.target}; add uid=, gid= or mode= if the app needs them. Save to apply.`)
     })
 
-  function addRef() {
-    if (!existing) return
-    const target = refTarget.trim()
-    let line = `Secret=${existing},type=${refType}`
-    if (target) line += `,target=${target}`
-    onapply(insert([...lines], line).join('\n'), `Added a reference to "${existing}". Save to apply.`)
-  }
+  const addRef = () =>
+    run(async () => {
+      if (!existing) return
+      const { content: next } = await api.secretRef(snapshot, -1, existing, refType, refTarget.trim())
+      onapply(next, `Added a reference to "${existing}". Save to apply.`)
+    })
 </script>
 
 <dialog class="wide" bind:this={dialog} onclose={onclose}>
@@ -122,10 +92,10 @@
   </p>
 
   <h3>Environment variables</h3>
-  {#each envs as e (e.i)}
+  {#each envs as e (e.line)}
     <div class="row line">
-      <code class="grow">{e.key}={mask(e.value)}</code>
-      <input placeholder={secretName(`${stem}-${e.key}`)} bind:value={name['e' + e.i]} />
+      <code class="grow">{e.key}={e.masked}</code>
+      <input placeholder={e.suggested} bind:value={name['e' + e.line]} />
       <button disabled={busy} onclick={() => moveEnv(e)}>Move to secret</button>
     </div>
   {:else}
@@ -133,10 +103,10 @@
   {/each}
 
   <h3>Mounted files</h3>
-  {#each binds as b (b.i)}
+  {#each binds as b (b.line)}
     <div class="row line">
       <code class="grow">{b.source} → {b.target}</code>
-      <input placeholder={secretName(`${stem}-${b.source.split('/').pop()}`)} bind:value={name['b' + b.i]} />
+      <input placeholder={b.suggested} bind:value={name['b' + b.line]} />
       <button disabled={busy} onclick={() => moveFile(b)} title="Only for single files such as keys or certificates">Move to secret</button>
     </div>
   {:else}
@@ -155,7 +125,7 @@
       <option value="mount">as file</option>
     </select>
     <input class="grow" placeholder={refType === 'env' ? 'VARIABLE (default: secret name)' : '/run/secrets/<name>'} bind:value={refTarget} />
-    <button disabled={!existing} onclick={addRef}>Insert</button>
+    <button disabled={!existing || busy} onclick={addRef}>Insert</button>
   </div>
 
   {#if error}<div class="error-box">{error}</div>{/if}

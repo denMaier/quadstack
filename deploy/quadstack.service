@@ -9,12 +9,12 @@
 # PrivateTmp=, …) are left out: in a user unit they imply PrivateUsers=, which would change
 # how the account appears to D-Bus and the Podman socket.
 [Unit]
-Description=Quadstack, a web UI for rootless Quadlets
+Description=Quadstack web UI for rootless Quadlets
 After=network-online.target podman.socket
 Requires=podman.socket
 
 [Service]
-ExecStart=%h/.local/bin/quadstack
+ExecStart=%h/.local/bin/quadstack --webui
 EnvironmentFile=%h/.config/quadstack/quadstack.env
 Restart=on-failure
 RestartSec=5

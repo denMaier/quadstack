@@ -60,7 +60,7 @@ fi
 conf=$home/.config
 runuser -u quadlets -- mkdir -p "$conf/systemd/user/quadstack.service.d" "$conf/quadstack"
 install -o quadlets -m 0644 /usr/local/share/quadstack/quadstack.service "$conf/systemd/user/quadstack.service"
-printf '[Service]\nExecStart=\nExecStart=/usr/local/bin/quadstack\n' >"$conf/systemd/user/quadstack.service.d/dev.conf"
+printf '[Service]\nExecStart=\nExecStart=/usr/local/bin/quadstack --webui\n' >"$conf/systemd/user/quadstack.service.d/dev.conf"
 cat >"$conf/quadstack/quadstack.env" <<'E'
 QUADSTACK_LISTEN=0.0.0.0:8090
 QUADSTACK_PUBLIC_URL=http://127.0.0.1:8090

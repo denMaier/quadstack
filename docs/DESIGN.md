@@ -1,6 +1,6 @@
 # How Quadstack works
 
-Quadstack is one Go binary with the web UI embedded. It runs as a systemd user service of the account that owns the Quadlets and acts with exactly that account's rights. The rules it must always keep are in [GOVERNANCE.md](GOVERNANCE.md).
+Quadstack is one Go binary with the web UI embedded. `quadstack` opens a terminal UI; the web UI runs only when started as `quadstack --webui`, as a systemd user service of the account that owns the Quadlets. Either way it acts with exactly that account's rights. The rules it must always keep are in [GOVERNANCE.md](GOVERNANCE.md).
 
 ```
  browser ──OIDC session──┐          ┌── systemd user instance (D-Bus): status, start/stop, daemon-reload
@@ -10,6 +10,13 @@ Quadstack is one Go binary with the web UI embedded. It runs as a systemd user s
                               │      └── podlet: import (optional)
                               ├── ~/.config/containers/systemd   the Quadlet files, the only source of truth
                               └── ~/.local/state/quadstack        history, session key, MCP grants, audit log
+```
+
+`quadstack` without `--webui` is the terminal UI, for an operator logged in as the account over SSH or on the console. It needs no web service, so a host can run without the web UI and its OIDC setup:
+
+```
+ terminal (SSH, as the account) ── quadstack ── the web UI's /api handlers, called in-process
+                                                    journalctl and Podman exec, directly
 ```
 
 ## Non-goals
@@ -59,3 +66,13 @@ One CI workflow checks pull requests and main, builds the frontend once, and bui
 Successful main builds always publish an installable preview prerelease named `vX.Y.Z-preview.COMMITDATE.gSHA`. If `VERSION` is newer than the latest stable release, the workflow additionally builds and publishes that stable version. A new version in a merged PR is the release decision. That PR is normally the one release-please keeps open: once CI for the newest main commit has succeeded (so any stable release it brings is already published), it derives the next version from the Conventional Commit titles since the last stable tag and updates `VERSION` and `CHANGELOG.md`. It never tags or publishes; that stays with this workflow. A release PR containing only dependency fixes is merged by the release bot. Preview devices therefore receive version-bump commits too. Main runs are queued, so publication cannot race. Manual runs on main recover failures. Publication of an already published commit is a no-op; published tags and assets are never replaced. Reserved tags must resolve to the built commit. Drafts can be resumed, and become public only after both binaries, checksums and provenance are complete. Publication uses the tested artifacts with a separate write-capable job, without a personal access token or a second tag-triggered workflow.
 
 The installer accepts `QS_VERSION=stable`, `preview` or an exact release tag. Stable is the default for a new install; an installed preview defaults to the preview channel on later updates. Interactive updates can switch channels, including back to stable. Preview resolution selects only published Quadstack preview prereleases; stable resolution uses GitHub's latest stable release. Both resolve once to an immutable tag before fetching the binary and matching service file, with checksum verification for either channel. No arbitrary branch builds or device deployment are performed by CI.
+
+## Terminal UI
+
+`quadstack` (`tui*.go`, on [tview](https://github.com/rivo/tview)) shows the web UI's pages in a terminal. It runs as whoever starts it; only the Quadlet account reaches that account's systemd instance and Podman socket. It needs no sign-in: it opens no port, and logging in as the account already grants everything Quadstack can do. `LoadLocalConfig` takes the managed paths from the service's environment file, never the OIDC settings, and creates no session key.
+
+It does not reimplement the web UI's logic. `localAPI` builds a mux of the same `/api` handlers the browser uses, without `requireSession`, and calls them in-process with a recorded response, so validation, the 422 "save anyway" answer, shared-network planning and operations are identical. The TUI's types are the server's own Go types. Logic that used to live in the browser is in Go (`quadlet.go`) behind the API, so both UIs share it: file templates (`/api/templates`, `/api/template`), splitting podlet output (`/api/convert` returns files), the Secrets helper's candidates and line rewrites (`/api/secret-candidates`, `/api/secret-ref`), restoring a deleted file (`/api/history/restore`), and the status and scheduled-update labels (`badge`, `on`, `label` in the JSON). Each UI keeps only its drawing code; the browser keeps its editor's syntax highlighting and completion. Only the websockets are replaced: logs run `journalctl` with the same arguments (`journalArgs`), with tview's style tags escaped line by line, and a shell suspends the TUI and attaches the terminal to a Podman exec session (`attachShell`).
+
+Grant changes are left out of `localAPI`: the web service keeps grants in memory after the first read, so a grant changed by a second process would not reach it and could be overwritten by its next save. The TUI lists grants read-only.
+
+The TUI has its own operation queue. Actions are still serialized within each process, and a systemd job that another process replaces is reported as failed, never as success.

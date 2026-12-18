@@ -1,5 +1,6 @@
-// Quadstack is a small web UI for rootless Podman Quadlets: stacks of unit files you can
-// edit, validate, start and stop, with logs, image pulls and container shells.
+// Quadstack manages rootless Podman Quadlets: stacks of unit files you can edit, validate,
+// start and stop, with logs, image pulls and container shells. `quadstack` shows them in a
+// terminal; `quadstack --webui` serves the same pages as a web UI with OIDC sign-in.
 package main
 
 import (
@@ -9,7 +10,10 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"time"
+
+	"golang.org/x/term"
 )
 
 //go:embed all:web/dist
@@ -20,9 +24,28 @@ var version = "dev"
 
 func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	webUI := flag.Bool("webui", false, "run the web UI service instead of the terminal UI")
+	flag.Usage = func() {
+		fmt.Fprintf(flag.CommandLine.Output(), "Usage:\n  quadstack          open the terminal UI as this account\n  quadstack --webui  run the web UI service\n\n")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
+		return
+	}
+	if flag.NArg() > 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
+	if !*webUI {
+		// Without a terminal this is most likely a service file from before --webui existed
+		if !term.IsTerminal(int(os.Stdin.Fd())) {
+			log.Fatal("no terminal for the terminal UI; to run the web UI service, start quadstack with --webui")
+		}
+		if err := runTUI(); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	cfg, err := LoadConfig()

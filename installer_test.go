@@ -146,11 +146,15 @@ func TestInstallerUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(unit), "ExecStart=%h/.local/bin/quadstack --webui\n") {
+		t.Fatal("the service must start the web UI with --webui")
+	}
 	helpers := installerSection(t, string(installer), "user_home() {", "# podlet turns")
 	update := installerSection(t, string(installer), "if [[ -n $EXISTING ]]; then", "### Podman")
 	const harness = `
 REPO=denMaier/quadstack
 EXISTING=quadlets
+HAS_WEBUI=${INSTALLER_TEST_WEBUI:-1}
 QS_MODE=update
 user_home() { printf '%s\n' "$INSTALLER_TEST_HOME"; }
 msg_info() { :; }
@@ -203,6 +207,7 @@ wait_active() { printf 'active %s\n' "$1" >>"$INSTALLER_TEST_EVENTS"; }
 	for _, testCase := range []struct {
 		name       string
 		failure    string
+		terminal   bool // a terminal-UI-only install: no service to update
 		eventCount int
 		updated    bool
 		attempts   int
@@ -213,6 +218,7 @@ wait_active() { printf 'active %s\n' "$1" >>"$INSTALLER_TEST_EVENTS"; }
 		{name: "install failure", failure: "install", eventCount: 3, attempts: 1},
 		{name: "reload failure", failure: "reload", eventCount: 4, updated: true, attempts: 1},
 		{name: "socket failure", failure: "socket", eventCount: 5, updated: true, attempts: 1},
+		{name: "terminal UI only", terminal: true, eventCount: 1, attempts: 1},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			workspace := t.TempDir()
@@ -253,6 +259,9 @@ wait_active() { printf 'active %s\n' "$1" >>"$INSTALLER_TEST_EVENTS"; }
 					"INSTALLER_TEST_FAILURE="+testCase.failure,
 					"TMPDIR="+workspace,
 				)
+				if testCase.terminal {
+					command.Env = append(command.Env, "INSTALLER_TEST_WEBUI=0")
+				}
 				output, err := command.CombinedOutput()
 				cancel()
 				if (err != nil) != (testCase.failure != "") {

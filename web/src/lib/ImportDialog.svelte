@@ -15,23 +15,11 @@
 
   onMount(() => dialog.showModal())
 
-  // podlet prints each file as "# name.ext" followed by its content, files separated by "---"
-  function parse(out: string) {
-    return out
-      .split(/^---\s*$/m)
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .map((part, i) => {
-        const m = part.match(/^#\s*(\S+\.\w+)\s*\n/)
-        return m ? { name: m[1], content: part.slice(m[0].length) + '\n' } : { name: `imported-${i + 1}.container`, content: part + '\n' }
-      })
-  }
-
   async function convert() {
     busy = true
     error = ''
     try {
-      files = parse((await api.convert(input)).output)
+      files = (await api.convert(input)).files
     } catch (e: any) {
       error = e.message
     } finally {

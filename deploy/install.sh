@@ -9,6 +9,7 @@
 # Every question can be answered in advance through the environment, for unattended runs:
 #   QS_USER QS_PUBLIC_URL QS_ISSUER QS_CLIENT_ID QS_CLIENT_SECRET QS_ALLOWED_GROUPS
 #   QS_ALLOWED_USERS QS_LISTEN QS_TERMINAL QS_MCP_MAX_HOURS QS_JOURNAL_ACL
+#   QS_WEBUI=1|0 (1 runs the web UI service; 0 installs only the terminal UI)
 #   QS_MODE=install|update|reconfigure  QS_VERSION=stable|preview|vX.Y.Z  QS_YES=1
 #   New installs default to stable; updates default to the installed channel. Exact tags pin a build.
 #   QS_PODLET=1 installs podlet (for Import) without asking; unattended runs skip it otherwise
@@ -385,13 +386,15 @@ wait_active() {
   die "Quadstack did not start; see: journalctl _SYSTEMD_USER_UNIT=quadstack.service"
 }
 
-# An existing install: the account whose user unit is quadstack.service
-EXISTING=""
-while IFS=: read -r name _ _ _ _ home _; do
+# An existing install: the account with the web UI's user unit, or else with ~/.local/bin/quadstack
+EXISTING="" HAS_WEBUI=0
+while IFS=: read -r name _ uid _ _ home _; do
+  [[ $uid -ne 0 ]] || continue
   if [[ -f $home/.config/systemd/user/quadstack.service ]]; then
-    EXISTING=$name
+    EXISTING=$name HAS_WEBUI=1
     break
   fi
+  if [[ -z $EXISTING && -x $home/.local/bin/quadstack ]]; then EXISTING=$name; fi
 done < <(getent passwd)
 
 if [[ -n $EXISTING ]]; then
@@ -399,14 +402,18 @@ if [[ -n $EXISTING ]]; then
   CUR=$("$(user_home "$EXISTING")/.local/bin/quadstack" -version 2>/dev/null || echo unknown)
   menu QS_MODE "Quadstack $CUR is installed for $EXISTING. What do you want to do?" \
     update "Update or switch stable/preview builds, keep the settings" \
-    reconfigure "Change the settings (sign-in, address, …)"
+    reconfigure "Change the settings (web UI on or off, sign-in, address, …)"
   if [[ $QS_MODE == update ]]; then
     select_version
     TAG=$(resolve_version)
     install_binary "$EXISTING" "$TAG"
-    install_service "$EXISTING" "$TAG"
     install_podlet || msg_warn "podlet could not be installed; Import stays off"
     shell_env "$EXISTING" || msg_warn "Could not set up the shell profile of $EXISTING"
+    if [[ $HAS_WEBUI != 1 ]]; then
+      msg_ok "Quadstack $TAG is installed; open it as $EXISTING with: ~/.local/bin/quadstack"
+      exit 0
+    fi
+    install_service "$EXISTING" "$TAG"
     msg_info "Restarting Quadstack"
     as_user "$EXISTING" systemctl --user daemon-reload
     as_user "$EXISTING" systemctl --user enable --now --quiet podman.socket
@@ -507,7 +514,18 @@ fi
 
 ### Settings #################################################################################
 
-if [[ ! -f $ENVF || $QS_MODE == reconfigure ]] || ! confirm "$ENVF already exists. Keep these settings?"; then
+if [[ -z ${QS_WEBUI:-} ]]; then
+  if confirm "Also run the web UI? It is a service with OpenID Connect sign-in, for use behind your reverse proxy, and it provides AI access (MCP).
+
+Without it, Quadstack is only the terminal UI: run ~/.local/bin/quadstack as $QS_USER over SSH, and nothing listens on the network." "$([[ $QS_MODE == reconfigure && ${HAS_WEBUI:-0} != 1 ]] && echo no || echo yes)"; then
+    QS_WEBUI=1
+  else
+    QS_WEBUI=0
+  fi
+fi
+[[ $QS_WEBUI == 1 || $QS_WEBUI == 0 ]] || die "QS_WEBUI must be 1 or 0"
+
+if [[ $QS_WEBUI == 1 ]] && { [[ ! -f $ENVF || $QS_MODE == reconfigure ]] || ! confirm "$ENVF already exists. Keep these settings?"; }; then
   ask_valid check_public_url QS_PUBLIC_URL "The address people will open, behind your reverse proxy with TLS" "$(envget QUADSTACK_PUBLIC_URL "$ENVF")"
 
   note "Quadstack signs in with OpenID Connect only (Pocket ID, Authentik, Keycloak, …).
@@ -567,13 +585,37 @@ fi
 
 if [[ $QS_MODE == reconfigure ]]; then
   TAG=$CUR # only the settings change
+  # Turning the web UI on installs the service file of the installed version
+  if [[ $QS_WEBUI == 1 && ${HAS_WEBUI:-0} != 1 ]]; then
+    valid_release_tag "$TAG" || die "Update Quadstack first: $TAG is not a release, so its service file can't be fetched"
+    install_service "$QS_USER" "$TAG"
+  fi
 else
   select_version
   TAG=$(resolve_version)
   install_binary "$QS_USER" "$TAG"
   install_podlet || msg_warn "podlet could not be installed; Import stays off"
+  [[ $QS_WEBUI == 0 ]] || install_service "$QS_USER" "$TAG"
+fi
 
-  install_service "$QS_USER" "$TAG"
+if [[ $QS_WEBUI == 0 ]]; then
+  if [[ -f $HOMEDIR/.config/systemd/user/quadstack.service ]]; then
+    msg_info "Turning off the web UI"
+    as_user "$QS_USER" systemctl --user disable --now --quiet quadstack.service || true
+    rm -f "$HOMEDIR/.config/systemd/user/quadstack.service"
+    msg_ok "The web UI is off; its settings stay in $ENVF"
+  fi
+  as_user "$QS_USER" systemctl --user daemon-reload
+  as_user "$QS_USER" systemctl --user enable --now --quiet podman.socket
+  cat <<EOF
+
+ ${GN}Next steps${CL}
+  1. Log in as $QS_USER (for example ssh, then sudo -iu $QS_USER) and run: ${BL}~/.local/bin/quadstack${CL}
+  2. Quadlets go in $HOMEDIR/.config/containers/systemd, or create stacks in the terminal UI.
+
+  Update Quadstack, or turn on the web UI, by running this installer again$([[ -x /usr/bin/update ]] && echo ", or with: update").
+EOF
+  exit 0
 fi
 
 msg_info "Starting Quadstack"

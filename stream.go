@@ -61,20 +61,27 @@ func relay(ctx context.Context, c *websocket.Conn, src io.Reader) error {
 	}
 }
 
-// GET /ws/logs?unit=a.service&unit=b.service follows the journal of the units
-func (s *Server) wsLogs(w http.ResponseWriter, r *http.Request) {
-	units := r.URL.Query()["unit"]
+// journalArgs are journalctl's arguments to follow the logs of units
+func journalArgs(units []string) ([]string, error) {
 	if len(units) == 0 {
-		http.Error(w, "no unit", http.StatusBadRequest)
-		return
+		return nil, errors.New("no unit")
 	}
 	args := []string{"--user", "--follow", "--lines=300", "--no-pager", "--output=short-iso"}
 	for _, u := range units {
 		if !unitRe.MatchString(u) {
-			http.Error(w, "invalid unit", http.StatusBadRequest)
-			return
+			return nil, errors.New("invalid unit")
 		}
 		args = append(args, "--unit="+u)
+	}
+	return args, nil
+}
+
+// GET /ws/logs?unit=a.service&unit=b.service follows the journal of the units
+func (s *Server) wsLogs(w http.ResponseWriter, r *http.Request) {
+	args, err := journalArgs(r.URL.Query()["unit"])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: s.originPatterns()})
 	if err != nil {
@@ -166,6 +173,9 @@ func (s *Server) pullImages(w http.ResponseWriter, r *http.Request) {
 	s.enqueue(w, "Pull images for "+st.Name, st.ID, tasks, false)
 }
 
+// shellCommand starts bash in a container, or sh where there is no bash
+var shellCommand = []string{"sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"}
+
 // GET /ws/exec?container=<name> opens a shell inside a container
 func (s *Server) wsExec(w http.ResponseWriter, r *http.Request) {
 	if !s.cfg.Terminal {
@@ -185,8 +195,7 @@ func (s *Server) wsExec(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	fail := func(err error) { c.Write(ctx, websocket.MessageText, exitFrame(-1, err.Error())) }
-	shell := "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"
-	session, err := s.podman.CreateExec(ctx, name, []string{"sh", "-c", shell}, true)
+	session, err := s.podman.CreateExec(ctx, name, shellCommand, true)
 	if err != nil {
 		fail(err)
 		return

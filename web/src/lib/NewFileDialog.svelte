@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api, type Stack } from './api'
-  import { kindsForNew, template } from './quadlet'
 
   let { stack, onclose, ondone }: { stack: Stack; onclose: () => void; ondone: (path: string) => void } = $props()
 
   let dialog: HTMLDialogElement
   let kind = $state('container')
+  let kinds = $state<string[]>(['container'])
   let name = $state('')
   let error = $state('')
 
@@ -19,6 +19,7 @@
     // Top-level stacks are named after their pod or unit, a good default for the first file
     if (!stack.files.length) name = stack.name
     dialog.showModal()
+    api.templates().then((r) => (kinds = r.kinds)).catch((e) => (error = e.message))
   })
 
   async function create(e: SubmitEvent) {
@@ -29,7 +30,8 @@
       return
     }
     try {
-      await api.createFile(path, template(kind, name, kind === 'container' && joinPod ? podRef : undefined))
+      const { content } = await api.template(kind, name, kind === 'container' && joinPod ? podRef : '')
+      await api.createFile(path, content)
       ondone(path)
     } catch (e: any) {
       error = e.body?.validation?.output || e.message
@@ -43,7 +45,7 @@
     <label class="field">
       Type
       <select bind:value={kind}>
-        {#each kindsForNew as k}<option value={k}>.{k}</option>{/each}
+        {#each kinds as k}<option value={k}>.{k}</option>{/each}
       </select>
     </label>
     <label class="field">
