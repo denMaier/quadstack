@@ -36,45 +36,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /auth/logout", s.auth.HandleLogout)
 	mux.HandleFunc("POST /auth/backchannel-logout", s.auth.HandleBackchannelLogout)
 
-	api := map[string]http.HandlerFunc{
-		"GET /api/me":                   s.me,
-		"GET /api/stacks":               s.stacks,
-		"GET /api/auto-update":          s.autoUpdate,
-		"PUT /api/auto-update":          s.setAutoUpdate,
-		"POST /api/stacks":              s.createStack,
-		"DELETE /api/stacks/{id...}":    s.removeStack,
-		"POST /api/stack-action":        s.stackAction,
-		"POST /api/unit-action":         s.unitAction,
-		"POST /api/reload":              s.reload,
-		"POST /api/pull":                s.pullImages,
-		"GET /api/operations":           s.listOperations,
-		"GET /api/operations/{id}":      s.getOperation,
-		"GET /api/file":                 s.readFile,
-		"PUT /api/file":                 s.writeFile,
-		"POST /api/file":                s.createFile,
-		"DELETE /api/file":              s.deleteFile,
-		"POST /api/file/move":           s.moveFile,
-		"POST /api/validate":            s.validate,
-		"GET /api/history":              s.history,
-		"GET /api/history/version":      s.historyVersion,
-		"GET /api/history/deleted":      s.deletedFiles,
-		"DELETE /api/history":           s.forgetHistory,
-		"GET /api/images":               s.images,
-		"POST /api/images/prune":        s.pruneImages,
-		"POST /api/convert":             s.convert,
-		"GET /api/podman-resources":     s.podmanResources,
-		"GET /api/secrets":              s.secrets,
-		"POST /api/secrets":             s.setSecret,
-		"DELETE /api/secrets":           s.removeSecret,
-		"GET /api/mcp":                  s.mcpInfo,
-		"POST /api/mcp/grants":          s.createGrant,
-		"PUT /api/mcp/grants/{id}":      s.updateGrant,
-		"POST /api/mcp/grants/{id}/end": s.endGrant,
-		"DELETE /api/mcp/grants/{id}":   s.deleteGrant,
-		"GET /ws/logs":                  s.wsLogs,
-		"GET /ws/exec":                  s.wsExec,
-	}
-	for pattern, h := range api {
+	for pattern, h := range s.apiRoutes() {
 		mux.Handle(pattern, s.requireSession(h))
 	}
 
@@ -108,6 +70,54 @@ func (s *Server) Routes() http.Handler {
 		files.ServeHTTP(w, r)
 	})
 	return securityHeaders(mux)
+}
+
+// apiRoutes are the handlers behind the web UI. The browser reaches them through
+// requireSession; the terminal UI calls the same handlers in-process (localAPI in tui.go).
+func (s *Server) apiRoutes() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/me":                   s.me,
+		"GET /api/stacks":               s.stacks,
+		"GET /api/auto-update":          s.autoUpdate,
+		"PUT /api/auto-update":          s.setAutoUpdate,
+		"POST /api/stacks":              s.createStack,
+		"DELETE /api/stacks/{id...}":    s.removeStack,
+		"POST /api/stack-action":        s.stackAction,
+		"POST /api/unit-action":         s.unitAction,
+		"POST /api/reload":              s.reload,
+		"POST /api/pull":                s.pullImages,
+		"GET /api/operations":           s.listOperations,
+		"GET /api/operations/{id}":      s.getOperation,
+		"GET /api/file":                 s.readFile,
+		"PUT /api/file":                 s.writeFile,
+		"POST /api/file":                s.createFile,
+		"DELETE /api/file":              s.deleteFile,
+		"POST /api/file/move":           s.moveFile,
+		"POST /api/validate":            s.validate,
+		"GET /api/history":              s.history,
+		"GET /api/history/version":      s.historyVersion,
+		"GET /api/history/deleted":      s.deletedFiles,
+		"POST /api/history/restore":     s.restoreDeleted,
+		"DELETE /api/history":           s.forgetHistory,
+		"GET /api/images":               s.images,
+		"POST /api/images/prune":        s.pruneImages,
+		"POST /api/convert":             s.convert,
+		"GET /api/templates":            s.templates,
+		"GET /api/template":             s.template,
+		"POST /api/secret-candidates":   s.secretCandidates,
+		"POST /api/secret-ref":          s.secretRef,
+		"GET /api/podman-resources":     s.podmanResources,
+		"GET /api/secrets":              s.secrets,
+		"POST /api/secrets":             s.setSecret,
+		"DELETE /api/secrets":           s.removeSecret,
+		"GET /api/mcp":                  s.mcpInfo,
+		"POST /api/mcp/grants":          s.createGrant,
+		"PUT /api/mcp/grants/{id}":      s.updateGrant,
+		"POST /api/mcp/grants/{id}/end": s.endGrant,
+		"DELETE /api/mcp/grants/{id}":   s.deleteGrant,
+		"GET /ws/logs":                  s.wsLogs,
+		"GET /ws/exec":                  s.wsExec,
+	}
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -526,6 +536,10 @@ func (s *Server) saveAndApply(w http.ResponseWriter, r *http.Request, created bo
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	s.save(w, r, req, created)
+}
+
+func (s *Server) save(w http.ResponseWriter, r *http.Request, req writeReq, created bool) {
 	rel, ok := relParam(w, req.Path)
 	if !ok {
 		return
@@ -690,6 +704,36 @@ func (s *Server) deletedFiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, ds)
 }
 
+// POST /api/history/restore {path, force} recreates a deleted file from its newest version,
+// checked and saved like a new file, then reloads systemd
+func (s *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path  string `json:"path"`
+		Force bool   `json:"force"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	rel, ok := relParam(w, req.Path)
+	if !ok {
+		return
+	}
+	vs, err := s.files.History(rel)
+	if err == nil && len(vs) == 0 {
+		err = errors.New("no saved version of " + rel)
+	}
+	var content string
+	if err == nil {
+		content, err = s.files.ReadVersion(rel, vs[0].ID)
+	}
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err)
+		return
+	}
+	s.save(w, r, writeReq{Path: rel, Content: content, Apply: "reload", Force: req.Force}, true)
+}
+
 // DELETE /api/history?path= forgets every saved version of a file
 func (s *Server) forgetHistory(w http.ResponseWriter, r *http.Request) {
 	rel, ok := relParam(w, r.URL.Query().Get("path"))
@@ -736,7 +780,56 @@ func (s *Server) convert(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, map[string]string{"output": out})
+	writeJSON(w, map[string]any{"files": parsePodlet(out)})
+}
+
+// GET /api/templates lists the kinds of new files; GET /api/template?kind=&name=&pod= is the
+// starting content of one
+func (s *Server) templates(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{"kinds": templateKinds})
+}
+
+func (s *Server) template(w http.ResponseWriter, r *http.Request) {
+	kind, name, pod := r.URL.Query().Get("kind"), r.URL.Query().Get("name"), r.URL.Query().Get("pod")
+	if !slices.Contains(templateKinds, kind) || !templateNameRe.MatchString(name) || (pod != "" && !templateNameRe.MatchString(pod)) {
+		writeErr(w, http.StatusBadRequest, errors.New("choose a kind, and use letters, digits, dot, dash, underscore or @ in the name"))
+		return
+	}
+	writeJSON(w, map[string]string{"content": quadletTemplate(kind, name, pod)})
+}
+
+// POST /api/secret-candidates {path, content}: the values in a container file that can move
+// into secrets. The values come from the request; nothing is read from disk.
+func (s *Server) secretCandidates(w http.ResponseWriter, r *http.Request) {
+	var req writeReq
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	envs, binds := secretCandidates(req.Path, req.Content)
+	writeJSON(w, map[string]any{"envs": envs, "binds": binds})
+}
+
+// POST /api/secret-ref {content, line, name, type, target}: the file with a Secret= line in
+// place of line, or added to [Container] when line is -1
+func (s *Server) secretRef(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Content string `json:"content"`
+		Line    int    `json:"line"`
+		Name    string `json:"name"`
+		Type    string `json:"type"`
+		Target  string `json:"target"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	content, err := withSecretRef(req.Content, req.Line, req.Name, req.Type, req.Target)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, map[string]string{"content": content})
 }
 
 // GET /api/podman-resources lists the networks and volumes Podman knows, Quadlet-defined or not

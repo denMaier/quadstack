@@ -1,8 +1,8 @@
 # Quadstack
 
-A small web UI for **rootless Podman Quadlets**, in the spirit of [Dockge](https://github.com/louislam/dockge): your `.container`, `.pod`, `.network` and other Quadlet files grouped into stacks you can edit, check, start, stop and update from the browser, with live logs and container shells.
+A small web UI for **rootless Podman Quadlets**, in the spirit of [Dockge](https://github.com/louislam/dockge): your `.container`, `.pod`, `.network` and other Quadlet files grouped into stacks you can edit, check, start, stop and update from the browser or a terminal, with live logs and container shells.
 
-Quadstack runs as a user service of the account that owns the Quadlets, with no root helper. It manages Quadlet services through systemd's D-Bus API and uses Podman's native REST API over that account's local rootless Unix socket for container information, image pulls, pruning, secrets and container shells. It does not invoke the Podman CLI or expose the Podman API over TCP. Quadlet configuration stays in `~/.config/containers/systemd`.
+Quadstack runs as the account that owns the Quadlets, with no root helper: as a user service with `--webui` for the web UI, or as `quadstack` in a terminal for the [terminal UI](#terminal-ui), which needs no service at all. It manages Quadlet services through systemd's D-Bus API and uses Podman's native REST API over that account's local rootless Unix socket for container information, image pulls, pruning, secrets and container shells. It does not invoke the Podman CLI or expose the Podman API over TCP. Quadlet configuration stays in `~/.config/containers/systemd`.
 
 ![Quadstack stack editor showing sample containers, configuration, unit status and logs](docs/screenshots/stack-editor.png)
 
@@ -28,6 +28,7 @@ Quadstack runs as a user service of the account that owns the Quadlets, with no 
 - **Secrets.** Podman secrets: create, replace and delete, with the files that use each one. Values go only in the local API request body, never in a command line or Activity, and are never returned. In a container's editor, **Secrets** moves an `Environment=` value or a mounted key file into a secret and rewrites the line to `Secret=`.
 - **Images.** A list with sizes and usage, plus pruning of dangling or unused images.
 - **Import.** Paste a `docker run` command or a compose file and get Quadlet files. This needs [podlet](https://github.com/containers/podlet) on `PATH`. The installer offers to install it to `/usr/local/bin` and keeps it up to date on updates. Unattended runs skip it unless `QS_PODLET=1` is set.
+- **Terminal UI.** `quadstack` shows the same pages in a terminal, for use over SSH. It opens no port and has no sign-in of its own. See [Terminal UI](#terminal-ui).
 - **AI access over MCP, off by default.** See [AI access](#ai-access-mcp).
 - **Sign-in with OpenID Connect only** (Pocket ID, Authentik, Keycloak, …). Access is limited to the listed users and/or groups. Quadstack refuses to start without such a list.
 
@@ -87,6 +88,7 @@ It does different things depending on where it runs:
 
 It asks for:
 
+- whether to run the web UI. With **no**, Quadstack is only the [terminal UI](#terminal-ui): the installer skips the questions below, installs no service and nothing listens on the network. Reconfigure turns the web UI on or off later;
 - the public URL;
 - the OIDC issuer, client ID and secret;
 - the groups and/or users allowed to sign in;
@@ -110,7 +112,7 @@ In an unprivileged LXC, the account's subordinate IDs have to fit in the contain
 
 ### Manual install
 
-As the account that owns the Quadlets:
+As the account that owns the Quadlets. For the terminal UI alone, the binary is enough; the settings file and the service are for the web UI:
 
 ```sh
 mkdir -p ~/.local/bin ~/.config/quadstack ~/.config/systemd/user
@@ -209,6 +211,28 @@ Every setting is an environment variable. See [`deploy/quadstack.env.example`](d
 | `QUADSTACK_PODMAN_SOCKET` | `$XDG_RUNTIME_DIR/podman/podman.sock`, otherwise `/run/user/<uid>/podman/podman.sock` | Absolute local Unix socket path; TCP URLs are rejected |
 | `QUADSTACK_TERMINAL` | `true` | Shells into containers, and the MCP `exec` tool |
 | `QUADSTACK_MCP_MAX_HOURS` | `24` | The longest an MCP grant may last; `0` turns MCP access off |
+
+## Terminal UI
+
+`quadstack` shows the web UI's pages in a terminal. That covers the stack list with search, and each stack's files in an editor with Check, History and Secrets, plus its units, mounts and live logs. It also has Activity, Networks & Volumes, Secrets, Images, Import and the deleted files. Run it as the Quadlet account, for example after `ssh` and `sudo -iu quadlets`:
+
+```sh
+~/.local/bin/quadstack
+```
+
+It opens no port and has no sign-in of its own: whoever can log in as the account can already do everything Quadstack does. It needs no OIDC settings and works whether the web service is running or not.
+
+The web UI runs only when Quadstack is started with `--webui`, as `quadstack.service` does. If you only want the terminal UI, answer **no** to the installer's web UI question, or don't install `quadstack.service`: then nothing listens on the network. It reads the managed paths, `QUADSTACK_TERMINAL`, `QUADSTACK_PUBLIC_URL` and `QUADSTACK_MCP_MAX_HOURS` from the service's `~/.config/quadstack/quadstack.env`, never the OIDC settings; variables already set in the environment win.
+
+The TUI calls the same handlers as the web UI, in-process, so checks, "save anyway", shared networks and Activity work the same. Differences:
+
+- **Keys.** Tab and Shift-Tab, or the arrow keys on a button, move between controls. Enter activates one, Esc closes a dialog or goes back, F1–F5 (or Alt+1–5) open the pages, Ctrl+S saves and reloads, Ctrl+C quits. The mouse works too, also in the Proxmox console. In a table, Enter offers the row's actions; the bottom line shows the keys that apply.
+- **Colours.** Terminals with 256 colours or more get the web UI's dark theme. The Linux console and other 8-colour terminals, such as the Proxmox console with `TERM=linux`, get the same layout in their basic colours.
+- **Shells** suspend the TUI and use your terminal directly. Exit the shell to come back.
+- **The editor** has no syntax highlighting or completion. Unlike the browser, it asks before dropping unsaved changes.
+- **History** shows a line diff instead of two columns.
+- **AI access** only lists the grants. The web service answers MCP calls and keeps its grants in memory, so grants are created, changed and ended in the web UI.
+- **Activity** is the TUI's own. Actions started in the web UI don't show here, and the two don't wait for each other.
 
 ## AI access (MCP)
 

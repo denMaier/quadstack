@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -87,7 +88,88 @@ func defaultPodmanSocket() string {
 	return filepath.Join(env("XDG_RUNTIME_DIR", filepath.Join("/run/user", strconv.Itoa(os.Getuid()))), "podman", "podman.sock")
 }
 
+// LoadConfig reads the settings of the web service, which needs sign-in configured
 func LoadConfig() (*Config, error) {
+	c, err := loadConfig()
+	if err != nil {
+		return nil, err
+	}
+	var missing []string
+	for k, v := range map[string]string{
+		"QUADSTACK_PUBLIC_URL":     c.PublicURL,
+		"QUADSTACK_OIDC_ISSUER":    c.Issuer,
+		"QUADSTACK_OIDC_CLIENT_ID": c.ClientID,
+	} {
+		if v == "" {
+			missing = append(missing, k)
+		}
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("missing required settings: %s", strings.Join(missing, ", "))
+	}
+	// Fail closed: an OIDC provider alone would let every account it knows in
+	if len(c.AllowedUsers) == 0 && len(c.AllowedGroups) == 0 {
+		return nil, errors.New("set QUADSTACK_ALLOWED_USERS and/or QUADSTACK_ALLOWED_GROUPS")
+	}
+	if err := makeDirs(c); err != nil {
+		return nil, err
+	}
+	secret, err := loadSecret(filepath.Join(c.StateDir, "session.key"))
+	if err != nil {
+		return nil, err
+	}
+	c.SessionSecret = secret
+	return c, nil
+}
+
+// localSettings are the settings the terminal UI takes from the service's environment file
+var localSettings = []string{
+	"QUADSTACK_QUADLET_DIR", "QUADSTACK_STATE_DIR", "QUADSTACK_QUADLET_BIN",
+	"QUADSTACK_PODLET_BIN", "QUADSTACK_PODMAN_SOCKET", "QUADSTACK_TERMINAL",
+	"QUADSTACK_PUBLIC_URL", "QUADSTACK_MCP_MAX_HOURS", // shown on the AI access page
+}
+
+// LoadLocalConfig reads the settings of the terminal UI. It runs as the account that SSH or
+// the console already signed in, so it needs no sign-in settings. Settings not in the
+// environment come from the service's environment file, so both manage the same directory.
+func LoadLocalConfig() (*Config, error) {
+	envFile := filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "quadstack", "quadstack.env")
+	if err := readEnvFile(envFile, localSettings); err != nil {
+		return nil, err
+	}
+	c, err := loadConfig()
+	if err != nil {
+		return nil, err
+	}
+	return c, makeDirs(c)
+}
+
+// readEnvFile sets the keys it is given from a systemd EnvironmentFile, unless they are set
+// already. A missing file is fine; the defaults apply.
+func readEnvFile(path string, keys []string) error {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+		key = strings.TrimSpace(key)
+		if !ok || !slices.Contains(keys, key) || os.Getenv(key) != "" {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
+			value = value[1 : len(value)-1]
+		}
+		os.Setenv(key, value)
+	}
+	return nil
+}
+
+func loadConfig() (*Config, error) {
 	c := &Config{
 		Listen:        env("QUADSTACK_LISTEN", "127.0.0.1:8090"),
 		PublicURL:     strings.TrimRight(env("QUADSTACK_PUBLIC_URL", ""), "/"),
@@ -116,37 +198,14 @@ func LoadConfig() (*Config, error) {
 	if c.PodletBin == "" {
 		c.PodletBin, _ = exec.LookPath("podlet")
 	}
-
-	var missing []string
-	for k, v := range map[string]string{
-		"QUADSTACK_PUBLIC_URL":     c.PublicURL,
-		"QUADSTACK_OIDC_ISSUER":    c.Issuer,
-		"QUADSTACK_OIDC_CLIENT_ID": c.ClientID,
-	} {
-		if v == "" {
-			missing = append(missing, k)
-		}
-	}
-	if len(missing) > 0 {
-		return nil, fmt.Errorf("missing required settings: %s", strings.Join(missing, ", "))
-	}
-	// Fail closed: an OIDC provider alone would let every account it knows in
-	if len(c.AllowedUsers) == 0 && len(c.AllowedGroups) == 0 {
-		return nil, errors.New("set QUADSTACK_ALLOWED_USERS and/or QUADSTACK_ALLOWED_GROUPS")
-	}
-
-	if err := os.MkdirAll(c.StateDir, 0o700); err != nil {
-		return nil, err
-	}
-	if err := os.MkdirAll(c.QuadletDir, 0o755); err != nil {
-		return nil, err
-	}
-	secret, err := loadSecret(filepath.Join(c.StateDir, "session.key"))
-	if err != nil {
-		return nil, err
-	}
-	c.SessionSecret = secret
 	return c, nil
+}
+
+func makeDirs(c *Config) error {
+	if err := os.MkdirAll(c.StateDir, 0o700); err != nil {
+		return err
+	}
+	return os.MkdirAll(c.QuadletDir, 0o755)
 }
 
 // loadSecret keeps sessions valid across restarts without asking for a secret

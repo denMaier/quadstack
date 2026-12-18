@@ -22,14 +22,12 @@
     busy = f.path
     error = ''
     try {
-      const [newest] = await api.history(f.path)
-      const { content } = await api.version(f.path, newest.id)
       try {
-        await api.restoreFile(f.path, content)
+        await api.restoreDeleted(f.path)
       } catch (e) {
         const output = e instanceof ApiError && e.status === 422 ? e.body?.validation?.output : undefined
         if (output === undefined || !confirm(`Podman's quadlet generator rejects the last version of ${f.path}:\n\n${output}\n\nRestore it anyway?`)) throw e
-        await api.restoreFile(f.path, content, true)
+        await api.restoreDeleted(f.path, true)
       }
       await load()
       onrestored(f.path)

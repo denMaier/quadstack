@@ -5,6 +5,7 @@ These rules hold for every change. A change to one of them is written down here 
 ## Sign-in
 
 1. **No allow list, no start.** Quadstack refuses to start unless `QUADSTACK_ALLOWED_USERS` or `QUADSTACK_ALLOWED_GROUPS` is set. (`LoadConfig`)
+   The terminal UI (`quadstack`) is not a way in. The web UI, and with it every port, exists only when Quadstack is started with `--webui`. The terminal UI opens no port, acts with the rights of the account that is already logged in, and never reads the OIDC settings, so it needs no allow list. (`LoadLocalConfig`, `newLocalAPI`; `TestLoadLocalConfig`, `TestLocalAPI`)
 2. **Only verified identities.** An email counts only with `email_verified`; a value containing `@` never matches a username; groups from userinfo count only for the ID token's subject. (`allowed`, `sameSubject`; `TestAllowedVerifiedEmail`, `TestSignIn`)
 3. **The sign-in flow cannot be replayed or redirected.** State, nonce and PKCE are checked; after sign-in, only local paths are followed. (`HandleCallback`, `safeNext`; `TestSignIn`, `TestSafeNext`)
 4. **Changing requests need the session cookie and `X-Quadstack: 1`;** websockets accept only the public URL's origin. (`requireSession`, `originPatterns`; `TestAPI`)
@@ -25,7 +26,7 @@ These rules hold for every change. A change to one of them is written down here 
 
 11. **Off by default, always ending.** No grant, no access. A grant always has an end of at most `QUADSTACK_MCP_MAX_HOURS`; `0` turns MCP off. (`readGrantReq`, `mcpEndpoint`; `TestMCP`)
 12. **Tokens are shown once and stored as a SHA-256 hash.** Deleting a grant ends its token for good. (`Grants.Create`, `ByToken`; `TestMCP`)
-13. **Rules apply at once.** Every call reads the grant again, and a queued action is checked again before it runs. (`add`, `operationCheckKey`; `TestMCP`, `TestQueuedOperationRechecksAuthorization`)
+13. **Rules apply at once.** Every call reads the grant again, and a queued action is checked again before it runs. Grants change only in the web service, which answers MCP calls; the terminal UI lists them but cannot change them, so it cannot leave the service with an outdated grant. (`add`, `operationCheckKey`, `newLocalAPI`; `TestMCP`, `TestQueuedOperationRechecksAuthorization`, `TestLocalAPI`)
 14. **Every stack a call touches must be allowed:** the file's stack before and after a change, and the stack of every unit and container. What belongs to no single stack, such as a unit two stacks define, needs **All stacks**. (`checkWrite`, `scopeFor`, `scopeOfUnit`; `TestMCP`, `TestMCPUnitCollisionsAndAudit`)
 15. **No audit record, no call.** A call is recorded before it runs and refused if that fails. Logs keep arguments, but file contents only as size and hash, and never secret values. (`add`, `Audit.Write`, `auditArgs`; `TestMCPUnitCollisionsAndAudit`, `TestAuditListsUnfinishedCalls`)
 

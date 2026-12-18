@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { api, wsURL, type Me, type Stack } from './api'
-  import { unitBadge } from './quadlet'
   import FileEditor from './FileEditor.svelte'
   import NewFileDialog from './NewFileDialog.svelte'
   import Terminal from './Terminal.svelte'
@@ -114,7 +113,7 @@
       <div class="files row wrap">
         {#each stack.files as f (f.path)}
           <button class="tab" class:active={f.path === file} onclick={() => (file = f.path)} title={f.path}>
-            {#if f.unit}<span class={'dot ' + unitBadge(stack.units[f.unit]?.active)}></span>{/if}
+            {#if f.unit}<span class={'dot ' + (stack.units[f.unit]?.badge ?? 'unknown')}></span>{/if}
             {f.path.slice(stack.dir ? stack.dir.length + 1 : 0)}
           </button>
         {/each}
@@ -155,7 +154,7 @@
                   {#if f.image}<div class="muted small">{f.image}</div>{/if}
                 </td>
                 <td>
-                  <span class="row"><span class={'dot ' + unitBadge(st?.active)}></span>{st?.load === 'not-found' ? 'not generated' : (st?.sub ?? 'unknown')}</span>
+                  <span class="row"><span class={'dot ' + (st?.badge ?? 'unknown')}></span>{st?.load === 'not-found' ? 'not generated' : (st?.sub ?? 'unknown')}</span>
                   {#if f.autostart}<div class="muted small">starts at boot</div>{/if}
                 </td>
                 <td class="mono small">{cname ?? ''}</td>

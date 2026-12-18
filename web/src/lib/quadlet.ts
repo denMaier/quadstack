@@ -1,4 +1,5 @@
-// Keys per section from podman-systemd.unit(5), used for editor completion
+// Keys per section from podman-systemd.unit(5), used for editor completion. Templates and
+// status labels come from the server (quadlet.go), which the terminal UI shares.
 const common = ['ContainersConfModule', 'GlobalArgs', 'PodmanArgs', 'ServiceName']
 
 export const sections: Record<string, string[]> = {
@@ -55,72 +56,4 @@ export const sections: Record<string, string[]> = {
 
 export const kindSection: Record<string, string> = {
   container: 'Container', pod: 'Pod', network: 'Network', volume: 'Volume', kube: 'Kube', image: 'Image', build: 'Build',
-}
-
-export const kindsForNew = ['container', 'pod', 'network', 'volume', 'image', 'build', 'kube', 'env'] as const
-
-export function template(kind: string, name: string, inPod?: string): string {
-  switch (kind) {
-    case 'container':
-      return `[Unit]
-Description=${name}
-
-[Container]
-Image=docker.io/library/${name}:latest
-ContainerName=${name}
-${inPod ? `Pod=${inPod}\n` : 'PublishPort=8080:80\n'}Volume=%h/appdata/${name}:/config:Z
-Environment=TZ=Europe/Berlin
-
-[Service]
-Restart=always
-
-[Install]
-WantedBy=default.target
-`
-    case 'pod':
-      return `[Unit]
-Description=${name} pod
-
-[Pod]
-PodName=${name}
-PublishPort=8080:80
-
-[Install]
-WantedBy=default.target
-`
-    case 'network':
-      return `[Network]
-NetworkName=${name}
-`
-    case 'volume':
-      return `[Volume]
-VolumeName=${name}
-`
-    case 'image':
-      return `[Image]
-Image=docker.io/library/${name}:latest
-`
-    case 'build':
-      return `[Build]
-ImageTag=localhost/${name}:latest
-SetWorkingDirectory=unit
-`
-    case 'kube':
-      return `[Kube]
-Yaml=${name}.yaml
-
-[Install]
-WantedBy=default.target
-`
-    default:
-      return '# KEY=value\n'
-  }
-}
-
-// Turns systemd's unit state into the badge shown in the UI
-export function unitBadge(active?: string): 'running' | 'failed' | 'stopped' | 'busy' | 'unknown' {
-  if (active === 'active') return 'running'
-  if (active === 'failed') return 'failed'
-  if (active === 'activating' || active === 'deactivating' || active === 'reloading') return 'busy'
-  return active === 'inactive' ? 'stopped' : 'unknown'
 }

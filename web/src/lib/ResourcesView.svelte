@@ -2,7 +2,6 @@
   import { onMount } from 'svelte'
   import { api, type PodmanNetwork, type PodmanVolume, type Resource, type Stack } from './api'
   import { catalog } from './catalog.svelte'
-  import { template, unitBadge } from './quadlet'
   import FileEditor from './FileEditor.svelte'
 
   let { stacks, refresh }: { stacks: Stack[]; refresh: () => Promise<void> } = $props()
@@ -37,7 +36,8 @@
       return
     }
     try {
-      await api.createFile(`${name}.${kind}`, template(kind, name))
+      const { content } = await api.template(kind, name)
+      await api.createFile(`${name}.${kind}`, content)
       await refresh()
       open = `${name}.${kind}`
     } catch (e: any) {
@@ -85,7 +85,7 @@
                 {#if kind === 'network' ? networks.some((n) => n.name === r.file.name) : volumes.some((v) => v.Name === r.file.name)}
                   <span class="row small"><span class="dot running"></span>created</span>
                 {:else}
-                  <span class="row small"><span class={'dot ' + unitBadge(r.state?.active)}></span>not created yet</span>
+                  <span class="row small"><span class={'dot ' + (r.state?.badge ?? 'unknown')}></span>not created yet</span>
                 {/if}
               </td>
             </tr>

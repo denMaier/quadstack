@@ -10,18 +10,8 @@
   let loading = false
 
   const pending = $derived(busy || activity.items.some((op) => isActive(op) && op.steps.some((step) => step.unit === 'podman-auto-update.timer')))
-  const on = $derived(!!timer && (timer.enabled || timer.active === 'active' || timer.active === 'activating'))
-  const label = $derived.by(() => {
-    if (readError || !timer) return 'Unknown'
-    if (timer.load !== 'loaded') return timer.load === 'masked' ? 'Masked' : 'Unavailable'
-    if (timer.active === 'failed') return 'Failed'
-    if (timer.active === 'activating' || timer.active === 'deactivating') return 'Changing'
-    if (timer.active === 'active') {
-      if (timer.unitFileState === 'enabled') return 'On'
-      return timer.enabled ? 'On until logout' : 'Running, not enabled at login'
-    }
-    return timer.enabled ? 'Enabled, stopped' : 'Off'
-  })
+  const on = $derived(!!timer?.on)
+  const label = $derived(readError || !timer ? 'Unknown' : timer.label)
   const date = (value: string) => new Date(value).toLocaleString()
 
   async function refresh() {

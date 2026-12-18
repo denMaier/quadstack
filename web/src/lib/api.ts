@@ -1,6 +1,7 @@
 import { activity, rememberOperation } from './operations.svelte'
 
-export type UnitState = { load: string; active: string; sub: string }
+// badge is the server's summary of active: running, failed, busy, stopped or unknown
+export type UnitState = { load: string; active: string; sub: string; badge: 'running' | 'failed' | 'busy' | 'stopped' | 'unknown' }
 
 export type AutoUpdateTimer = {
   load: string
@@ -13,6 +14,8 @@ export type AutoUpdateTimer = {
   lastRun?: string
   lastResult?: string
   running: boolean
+  on: boolean // what the switch shows
+  label: string // the state next to the switch
 }
 
 export type QFile = {
@@ -131,6 +134,10 @@ export type Grant = {
 }
 
 export type AuditEntry = { time: string; grant: string; label: string; from?: string; tool: string; args?: unknown; result: 'started' | 'ok' | 'denied' | 'error'; error?: string }
+export type SecretCandidates = {
+  envs: { line: number; key: string; value: string; masked: string; suggested: string }[]
+  binds: { line: number; source: string; target: string; suggested: string }[]
+}
 export type DeletedFile = { path: string; versions: number; time: string }
 
 export type McpInfo = { enabled: boolean; maxMinutes: number; endpoint: string; serverName: string; permissions: Perm[]; grants: Grant[]; audit: AuditEntry[] }
@@ -216,8 +223,7 @@ export const api = {
   deletedFiles: () => call<DeletedFile[]>('GET', '/api/history/deleted'),
   forgetHistory: (path: string) => call('DELETE', '/api/history?' + q({ path })),
   // Recreates a deleted file from a saved version; force saves it although validation fails
-  restoreFile: (path: string, content: string, force = false) =>
-    call<{ applyError?: string }>('POST', '/api/file', { path, content, apply: 'reload', force }),
+  restoreDeleted: (path: string, force = false) => call<{ applyError?: string }>('POST', '/api/history/restore', { path, force }),
   images: () => call<Image[]>('GET', '/api/images'),
   prune: async (all: boolean) => ({ output: (await tracked('POST', '/api/images/prune', { all })).steps[0]?.detail ?? '' }),
   podmanResources: () => call<{ networks: PodmanNetwork[] | null; volumes: PodmanVolume[] | null }>('GET', '/api/podman-resources'),
@@ -229,7 +235,13 @@ export const api = {
   updateGrant: (id: string, g: { label: string; minutes: number; rules: Rules }) => call<Grant>('PUT', '/api/mcp/grants/' + id, g),
   endGrant: (id: string) => call('POST', '/api/mcp/grants/' + id + '/end'),
   deleteGrant: (id: string) => call('DELETE', '/api/mcp/grants/' + id),
-  convert: (input: string) => call<{ output: string }>('POST', '/api/convert', { input }),
+  convert: (input: string) => call<{ files: { name: string; content: string }[] }>('POST', '/api/convert', { input }),
+  templates: () => call<{ kinds: string[] }>('GET', '/api/templates'),
+  template: (kind: string, name: string, pod = '') => call<{ content: string }>('GET', '/api/template?' + q({ kind, name, pod })),
+  secretCandidates: (path: string, content: string) => call<SecretCandidates>('POST', '/api/secret-candidates', { path, content }),
+  // The file with a Secret= line in place of line, or added to [Container] when line is -1
+  secretRef: (content: string, line: number, name: string, type: 'env' | 'mount', target = '') =>
+    call<{ content: string }>('POST', '/api/secret-ref', { content, line, name, type, target }),
 }
 
 export function wsURL(path: string, params: Record<string, string | string[]>) {
