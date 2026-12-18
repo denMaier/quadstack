@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/denMaier/quadstack/compare/v0.7.6...v0.8.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* the web service must be started with --webui. Installer updates replace quadstack.service; manual installs must replace the binary and quadstack.service together.
+
+### Features
+
+* add a terminal UI and serve the web UI only with --webui ([#40](https://github.com/denMaier/quadstack/issues/40)) ([b2d9435](https://github.com/denMaier/quadstack/commit/b2d9435f81d7a32ab56239fca93c4b0d94495ed8))
+* end sessions on OIDC back-channel logout ([#38](https://github.com/denMaier/quadstack/issues/38)) ([e6ac5f9](https://github.com/denMaier/quadstack/commit/e6ac5f9dfbed3fca5f80bd2c2086de79292db7e0))
+
 ## [0.7.6](https://github.com/denMaier/quadstack/compare/v0.7.5...v0.7.6) (2026-12-16)
 
 
