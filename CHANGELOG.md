@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.1](https://github.com/denMaier/quadstack/compare/v0.8.0...v0.8.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the npm group in /web with 3 updates ([#43](https://github.com/denMaier/quadstack/issues/43)) ([bbda1db](https://github.com/denMaier/quadstack/commit/bbda1dbf305eff9728a6ccabc7cadff2da0af05c))
+* **deps:** bump github.com/coder/websocket ([15925d1](https://github.com/denMaier/quadstack/commit/15925d1470573d9c56e27c5fcca90a621cafe543))
+* **deps:** bump github.com/coder/websocket from 1.8.16 to 1.8.17 in the go group ([#41](https://github.com/denMaier/quadstack/issues/41)) ([15925d1](https://github.com/denMaier/quadstack/commit/15925d1470573d9c56e27c5fcca90a621cafe543))
+
 ## [0.8.0](https://github.com/denMaier/quadstack/compare/v0.7.6...v0.8.0) (2026-12-18)
 
 
