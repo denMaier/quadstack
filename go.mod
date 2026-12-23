@@ -3,7 +3,7 @@ module github.com/denMaier/quadstack
 go 1.27.5
 
 require (
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/coreos/go-systemd/v22 v22.8.0
 	github.com/gdamore/tcell/v2 v2.13.10
