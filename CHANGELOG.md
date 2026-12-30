@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2](https://github.com/denMaier/quadstack/compare/v0.8.1...v0.8.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** bump the npm group in /web with 4 updates ([#46](https://github.com/denMaier/quadstack/issues/46)) ([5b4ef67](https://github.com/denMaier/quadstack/commit/5b4ef67c022d9c6ed85b47790ae3c860d50b4edc))
+
 ## [0.8.1](https://github.com/denMaier/quadstack/compare/v0.8.0...v0.8.1) (2026-12-23)
 
 
