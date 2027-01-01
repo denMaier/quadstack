@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.3](https://github.com/denMaier/quadstack/compare/v0.8.2...v0.8.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** bump golang.org/x/text from 0.31.0 to 0.39.0 ([#48](https://github.com/denMaier/quadstack/issues/48)) ([26281a6](https://github.com/denMaier/quadstack/commit/26281a630fda9c51316942fc1f6c6d8a6a98b6f7))
+
 ## [0.8.2](https://github.com/denMaier/quadstack/compare/v0.8.1...v0.8.2) (2026-12-30)
 
 
